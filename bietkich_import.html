@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Công cụ Import Biệt Kích</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root {
+    --blue: #1F5C99;
+    --blue-dark: #174a7a;
+    --blue-light: #EEF4FB;
+    --green: #1A8754;
+    --green-light: #D1FAE5;
+    --green-text: #065F46;
+    --red: #C0392B;
+    --red-light: #FEE2E2;
+    --red-text: #991B1B;
+    --warn: #92400E;
+    --warn-light: #FEF3C7;
+    --gray: #64748B;
+    --border: #DDE3EC;
+    --bg: #F1F5F9;
+    --card: #FFFFFF;
+    --text: #1E293B;
+    --muted: #64748B;
+    --radius: 10px;
+    --radius-sm: 6px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    padding-bottom: 3rem;
+  }
+
+  header {
+    background: var(--blue);
+    color: #fff;
+    padding: 1rem 2rem;
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    box-shadow: 0 2px 8px rgba(0,0,0,.15);
+  }
+  header svg { width: 28px; height: 28px; flex-shrink: 0; }
+  header h1 { font-size: 1.15rem; font-weight: 600; }
+  header p  { font-size: .8rem; opacity: .75; }
+
+  .container { max-width: 640px; margin: 0 auto; padding: 1.5rem 1rem; }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1.25rem;
+    margin-bottom: 1rem;
+  }
+
+  .step-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+    font-size: .7rem;
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--blue);
+    margin-bottom: .8rem;
+  }
+  .step-badge span {
+    background: var(--blue);
+    color: #fff;
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: .65rem;
+  }
+
+  /* drop zone */
+  .drop-zone {
+    border: 2px dashed var(--border);
+    border-radius: var(--radius-sm);
+    padding: 2rem 1rem;
+    text-align: center;
+    cursor: pointer;
+    transition: background .15s, border-color .15s;
+    position: relative;
+  }
+  .drop-zone:hover, .drop-zone.over {
+    background: var(--blue-light);
+    border-color: var(--blue);
+  }
+  .drop-zone .icon-wrap {
+    width: 52px; height: 52px;
+    background: var(--blue-light);
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    margin: 0 auto .75rem;
+  }
+  .drop-zone .icon-wrap svg { width: 26px; height: 26px; color: var(--blue); }
+  .drop-zone .hint { font-size: .8rem; color: var(--muted); margin-bottom: .75rem; }
+  .drop-zone .fname {
+    font-size: .8rem; font-weight: 600; color: var(--blue);
+    margin-top: .6rem; word-break: break-all; display: none;
+  }
+  #fileInput { display: none; }
+
+  .btn-choose {
+    background: var(--blue); color: #fff; border: none;
+    border-radius: var(--radius-sm);
+    padding: .45rem 1.2rem; font-size: .85rem; font-weight: 600;
+    cursor: pointer; transition: background .15s;
+  }
+  .btn-choose:hover { background: var(--blue-dark); }
+
+  /* run button */
+  .btn-run {
+    width: 100%; padding: .75rem;
+    background: var(--blue); color: #fff; border: none;
+    border-radius: var(--radius-sm);
+    font-size: .95rem; font-weight: 600; cursor: pointer;
+    transition: background .15s, opacity .15s;
+    display: flex; align-items: center; justify-content: center; gap: .5rem;
+  }
+  .btn-run:hover:not(:disabled) { background: var(--blue-dark); }
+  .btn-run:disabled { opacity: .45; cursor: not-allowed; }
+
+  /* stats */
+  .stat-row { display: grid; grid-template-columns: repeat(3,1fr); gap: 8px; margin-bottom: .85rem; }
+  .stat {
+    background: var(--blue-light);
+    border-radius: var(--radius-sm);
+    padding: .75rem .5rem; text-align: center;
+  }
+  .stat .num { font-size: 1.5rem; font-weight: 700; color: var(--blue); }
+  .stat .lbl { font-size: .7rem; color: var(--muted); margin-top: 2px; }
+
+  /* checks */
+  .check-item {
+    display: flex; align-items: center; gap: .5rem;
+    padding: .4rem .6rem; border-radius: var(--radius-sm);
+    font-size: .82rem; margin-bottom: 3px; font-weight: 500;
+  }
+  .check-item.pass { background: var(--green-light); color: var(--green-text); }
+  .check-item.fail { background: var(--red-light);   color: var(--red-text); }
+  .check-item svg { width: 16px; height: 16px; flex-shrink: 0; }
+
+  .warn-item {
+    padding: .4rem .75rem; border-radius: var(--radius-sm);
+    font-size: .78rem; margin-top: 4px;
+    display: flex; align-items: flex-start; gap: .4rem;
+  }
+  .warn-item.warning { background: var(--warn-light); color: var(--warn); }
+  .warn-item.error   { background: var(--red-light);  color: var(--red-text); }
+  .warn-item svg { width: 14px; height: 14px; flex-shrink: 0; margin-top: 1px; }
+
+  /* banner */
+  .banner {
+    border-radius: var(--radius-sm);
+    padding: .85rem 1rem;
+    font-size: .9rem; font-weight: 600;
+    margin-top: .75rem;
+    display: flex; align-items: center; gap: .5rem;
+  }
+  .banner.ok   { background: var(--green-light); color: var(--green-text); }
+  .banner.err  { background: var(--red-light);   color: var(--red-text); }
+  .banner.warn { background: var(--warn-light);  color: var(--warn); }
+  .banner svg  { width: 20px; height: 20px; flex-shrink: 0; }
+
+  /* download */
+  .btn-download {
+    width: 100%; padding: .7rem;
+    background: var(--green); color: #fff; border: none;
+    border-radius: var(--radius-sm);
+    font-size: .9rem; font-weight: 600; cursor: pointer;
+    margin-top: .75rem;
+    display: none; align-items: center; justify-content: center; gap: .5rem;
+    transition: background .15s;
+  }
+  .btn-download:hover { background: #146c43; }
+  .btn-download.show { display: flex; }
+
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+
+<header>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+    <polyline points="14 2 14 8 20 8"/>
+    <line x1="8" y1="13" x2="16" y2="13"/>
+    <line x1="8" y1="17" x2="16" y2="17"/>
+    <polyline points="10 9 9 9 8 9"/>
+  </svg>
+  <div>
+    <h1>Công cụ Import Biệt Kích</h1>
+    <p>Chuyển đổi file khai báo sang format import hàng loạt</p>
+  </div>
+</header>
+
+<div class="container">
+
+  <!-- Step 1 -->
+  <div class="card">
+    <div class="step-badge"><span>1</span> Chọn file khai báo</div>
+    <div class="drop-zone" id="dropZone" onclick="document.getElementById('fileInput').click()">
+      <div class="icon-wrap">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+          <polyline points="14 2 14 8 20 8"/>
+          <line x1="12" y1="18" x2="12" y2="12"/><polyline points="9 15 12 12 15 15"/>
+        </svg>
+      </div>
+      <div class="hint">Kéo thả file vào đây hoặc nhấn nút bên dưới</div>
+      <button class="btn-choose" onclick="event.stopPropagation(); document.getElementById('fileInput').click()">
+        Chọn file .xlsx
+      </button>
+      <div class="fname" id="fileName"></div>
+    </div>
+    <input type="file" id="fileInput" accept=".xlsx,.xlsm">
+  </div>
+
+  <!-- Step 2 -->
+  <div class="card">
+    <div class="step-badge"><span>2</span> Chuyển đổi &amp; Kiểm tra</div>
+    <button class="btn-run" id="btnRun" disabled onclick="runConvert()">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+        <polygon points="5 3 19 12 5 21 5 3"/>
+      </svg>
+      Chuyển đổi &amp; Kiểm tra
+    </button>
+  </div>
+
+  <!-- Step 3 -->
+  <div class="card hidden" id="resultCard">
+    <div class="step-badge"><span>3</span> Kết quả</div>
+
+    <div class="stat-row">
+      <div class="stat"><div class="num" id="sSrc">-</div><div class="lbl">Dòng nguồn</div></div>
+      <div class="stat"><div class="num" id="sOut">-</div><div class="lbl">Dòng output</div></div>
+      <div class="stat"><div class="num" id="sExp">-</div><div class="lbl">Mong đợi</div></div>
+    </div>
+
+    <div id="checkList"></div>
+    <div id="noteList"></div>
+    <div id="banner"></div>
+
+    <button class="btn-download" id="btnDown" onclick="downloadFile()">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+        <polyline points="7 10 12 15 17 10"/>
+        <line x1="12" y1="15" x2="12" y2="3"/>
+      </svg>
+      Tải file import về máy
+    </button>
+  </div>
+
+</div>
+
+<script>
+// ── CONFIG ────────────────────────────────────────────
+const SOURCE_SHEET = 'KhaiBao';
+const COLS = { maST: 'Mã ST', ngay: 'Ngày', tuGio: 'Từ Giờ', denGio: 'Đến Giờ', maSP: 'Mã SP', maNV: 'Mã NV' };
+const OUTPUT_HEADERS = ['Siêu thị','Từ ngày','Đến ngày','Sản phẩm','Danh sách NV áp dụng (DS cách nhau dấu ",")','Tên CT biệt kích'];
+const DATE_RE = /^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/;
+// ─────────────────────────────────────────────────────
+
+let rawData = [], headers = [], outputWB = null, outputName = '';
+
+// drag & drop
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+dropZone.addEventListener('dragover',  e => { e.preventDefault(); dropZone.classList.add('over'); });
+dropZone.addEventListener('dragleave', ()  => dropZone.classList.remove('over'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault(); dropZone.classList.remove('over');
+  if (e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', () => { if (fileInput.files[0]) loadFile(fileInput.files[0]); });
+
+function loadFile(file) {
+  const fnEl = document.getElementById('fileName');
+  fnEl.textContent = file.name;
+  fnEl.style.display = 'block';
+  outputName = file.name.replace(/\.xlsx?$/i, '') + '_import_' + stamp() + '.xlsx';
+
+  const reader = new FileReader();
+  reader.onload = e => {
+    const wb = XLSX.read(e.target.result, { type: 'array' });
+    const shName = wb.SheetNames.includes(SOURCE_SHEET) ? SOURCE_SHEET : wb.SheetNames[0];
+    rawData = XLSX.utils.sheet_to_json(wb.Sheets[shName], { header: 1, defval: '' });
+    headers = rawData[0].map(h => String(h).trim());
+    document.getElementById('btnRun').disabled = false;
+    document.getElementById('resultCard').classList.add('hidden');
+    outputWB = null;
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function stamp() {
+  const d = new Date();
+  return [d.getFullYear(), pad(d.getMonth()+1), pad(d.getDate())].join('') + '_' +
+         [pad(d.getHours()), pad(d.getMinutes()), pad(d.getSeconds())].join('');
+}
+function pad(n) { return String(n).padStart(2,'0'); }
+
+function col(row, name) {
+  const i = headers.indexOf(name);
+  return i >= 0 ? String(row[i] ?? '').trim() : '';
+}
+
+// ── Transform ─────────────────────────────────────────
+function transform(data) {
+  const out = [];
+  for (const row of data) {
+    const maST   = col(row, COLS.maST);
+    const ngay   = col(row, COLS.ngay);
+    const tuGio  = col(row, COLS.tuGio);
+    const denGio = col(row, COLS.denGio);
+    const maSP   = col(row, COLS.maSP);
+    const maNV   = col(row, COLS.maNV);
+
+    const tuNgay  = ngay ? ngay + ' ' + tuGio  : '';
+    const denNgay = ngay ? ngay + ' ' + denGio : '';
+    const nvList  = maNV.split(';').map(s => s.trim()).filter(Boolean).join(',');
+    const prods   = maSP.split(';').map(s => s.trim()).filter(Boolean);
+    if (!prods.length) prods.push('');
+
+    for (const p of prods) out.push([maST, tuNgay, denNgay, p, nvList, '']);
+  }
+  return out;
+}
+
+// ── Validate ──────────────────────────────────────────
+function validate(data, rows) {
+  const errors = [], warnings = [];
+
+  const expected = data.reduce((s, r) => {
+    const ps = col(r, COLS.maSP).split(';').map(x => x.trim()).filter(Boolean);
+    return s + Math.max(ps.length, 1);
+  }, 0);
+
+  if (rows.length !== expected)
+    errors.push(`Số dòng output (${rows.length}) ≠ tổng SP (${expected})`);
+
+  const fmt = arr => arr.length <= 4
+    ? arr.map(x => 'dòng ' + x).join(', ')
+    : arr.slice(0,4).map(x => 'dòng ' + x).join(', ') + ` (+${arr.length-4})`;
+
+  const miss = idx => rows.map((r,i) => r[idx] ? null : i+2).filter(Boolean);
+  const mST = miss(0), mT1 = miss(1), mT2 = miss(2), mSP = miss(3), mNV = miss(4);
+
+  if (mST.length) errors.push('Thiếu Siêu thị: '   + fmt(mST));
+  if (mT1.length) errors.push('Thiếu Từ ngày: '     + fmt(mT1));
+  if (mT2.length) errors.push('Thiếu Đến ngày: '    + fmt(mT2));
+  if (mSP.length) errors.push('Thiếu Sản phẩm: '    + fmt(mSP));
+  if (mNV.length) warnings.push('Thiếu Mã NV: '     + fmt(mNV));
+
+  const badT1 = rows.map((r,i) => r[1] && !DATE_RE.test(r[1]) ? i+2 : null).filter(Boolean);
+  const badT2 = rows.map((r,i) => r[2] && !DATE_RE.test(r[2]) ? i+2 : null).filter(Boolean);
+  if (badT1.length) errors.push('Sai định dạng Từ ngày: '  + fmt(badT1));
+  if (badT2.length) errors.push('Sai định dạng Đến ngày: ' + fmt(badT2));
+
+  const semiNV = rows.map((r,i) => r[4].includes(';') ? i+2 : null).filter(Boolean);
+  if (semiNV.length) errors.push("Cột NV còn dấu ';': " + fmt(semiNV));
+
+  const seen = {}, dups = [];
+  rows.forEach((r,i) => { const k = r.slice(0,5).join('|'); if (k in seen) dups.push(i+2); else seen[k]=1; });
+  if (dups.length) warnings.push('Dòng trùng lặp: ' + fmt(dups));
+
+  const parseDate = s => { const [d,t] = s.split(' '); const [dd,mm,yy] = d.split('/'); return new Date(`${yy}-${mm}-${dd}T${t}`); };
+  const badTime = rows.map((r,i) => {
+    if (r[1] && r[2] && DATE_RE.test(r[1]) && DATE_RE.test(r[2]))
+      if (parseDate(r[1]) >= parseDate(r[2])) return i+2;
+    return null;
+  }).filter(Boolean);
+  if (badTime.length) errors.push('Từ ngày >= Đến ngày: ' + fmt(badTime));
+
+  const checks = [
+    ['Số dòng khớp',               rows.length === expected],
+    ['Không thiếu Siêu thị',       !mST.length],
+    ['Không thiếu Từ ngày',        !mT1.length],
+    ['Không thiếu Đến ngày',       !mT2.length],
+    ['Không thiếu Sản phẩm',       !mSP.length],
+    ['Định dạng ngày đúng',        !badT1.length && !badT2.length],
+    ["NV dùng ',' (không ';')",    !semiNV.length],
+    ['Từ ngày < Đến ngày',         !badTime.length],
+  ];
+
+  return { checks, errors, warnings, expected };
+}
+
+// ── Build XLSX ────────────────────────────────────────
+function buildWorkbook(rows) {
+  const wb = XLSX.utils.book_new();
+  const wsData = [OUTPUT_HEADERS, ...rows];
+  const ws = XLSX.utils.aoa_to_sheet(wsData);
+  ws['!cols'] = [18, 20, 20, 22, 46, 25].map(w => ({ wch: w }));
+  XLSX.utils.book_append_sheet(wb, ws, 'Import');
+  return wb;
+}
+
+// ── Icons (inline SVG helpers) ───────────────────────
+const SVG = {
+  check: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><polyline points="9 12 11 14 15 10"/></svg>',
+  x:     '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>',
+  warn:  '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+  okBig: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>',
+  errBig:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>',
+};
+
+// ── Main ──────────────────────────────────────────────
+function runConvert() {
+  const data = rawData.slice(1).filter(r => r.some(v => String(v).trim() !== ''));
+  const rows = transform(data);
+  const { checks, errors, warnings, expected } = validate(data, rows);
+
+  document.getElementById('sSrc').textContent = data.length;
+  document.getElementById('sOut').textContent = rows.length;
+  document.getElementById('sExp').textContent = expected;
+
+  document.getElementById('checkList').innerHTML = checks.map(([lbl, ok]) =>
+    `<div class="check-item ${ok ? 'pass' : 'fail'}">${ok ? SVG.check : SVG.x} ${lbl}</div>`
+  ).join('');
+
+  const noteEl = document.getElementById('noteList');
+  noteEl.innerHTML = '';
+  warnings.forEach(w => noteEl.innerHTML += `<div class="warn-item warning">${SVG.warn} <span>${w}</span></div>`);
+  errors.forEach(e   => noteEl.innerHTML += `<div class="warn-item error">${SVG.warn} <span>${e}</span></div>`);
+
+  const bn  = document.getElementById('banner');
+  const btn = document.getElementById('btnDown');
+
+  if (!errors.length) {
+    outputWB = buildWorkbook(rows);
+    const cls = warnings.length ? 'warn' : 'ok';
+    const ico = warnings.length ? SVG.warn : SVG.okBig;
+    const msg = warnings.length ? 'CÓ CẢNH BÁO – Xem xét trước khi import' : 'ĐẠT – File sẵn sàng import!';
+    bn.className = 'banner ' + cls;
+    bn.innerHTML = ico + ' ' + msg;
+    btn.classList.add('show');
+  } else {
+    outputWB = null;
+    bn.className = 'banner err';
+    bn.innerHTML = SVG.errBig + ' CÓ LỖI – Kiểm tra lại trước khi dùng';
+    btn.classList.remove('show');
+  }
+
+  document.getElementById('resultCard').classList.remove('hidden');
+  document.getElementById('resultCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function downloadFile() {
+  if (outputWB) XLSX.writeFile(outputWB, outputName);
+}
+</script>
+</body>
+</html>
